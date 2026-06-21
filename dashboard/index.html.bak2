@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ParkWatch — Illegal Parking Detection</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg:        #0a0c0f;
+    --surface:   #111418;
+    --border:    #1e2228;
+    --border2:   #2a3040;
+    --accent:    #ff4444;
+    --accent2:   #ff7b00;
+    --safe:      #00c896;
+    --text:      #e8eaf0;
+    --muted:     #6b7280;
+    --dimmed:    #9ca3af;
+    --mono:      'JetBrains Mono', monospace;
+    --sans:      'Space Grotesk', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ── Layout ── */
+  .shell {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    grid-template-rows: 52px 1fr;
+    min-height: 100vh;
+  }
+
+  /* ── Topbar ── */
+  .topbar {
+    grid-column: 1 / -1;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 12px;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 15px; letter-spacing: -0.3px;
+  }
+  .logo-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; } 50% { opacity: 0.4; }
+  }
+  .topbar-badge {
+    margin-left: auto;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--accent);
+    font-size: 11px; font-weight: 600;
+    padding: 3px 10px; border-radius: 20px;
+    font-family: var(--mono);
+    letter-spacing: 0.05em;
+  }
+  .topbar-status {
+    font-size: 12px; color: var(--muted);
+    font-family: var(--mono);
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 20px 0;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .nav-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--muted);
+    padding: 0 16px; margin: 12px 0 6px;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 16px; cursor: pointer;
+    color: var(--muted); font-size: 13px; font-weight: 500;
+    border-left: 2px solid transparent;
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .nav-item:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .nav-item.active {
+    color: var(--text); border-left-color: var(--accent);
+    background: rgba(255,68,68,0.06);
+  }
+  .nav-icon { width: 16px; text-align: center; font-size: 14px; }
+
+  /* ── Main ── */
+  .main {
+    padding: 24px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+
+  /* ── Section header ── */
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .section-title {
+    font-size: 18px; font-weight: 600; letter-spacing: -0.3px;
+  }
+  .section-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Upload zone ── */
+  .upload-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: 12px;
+    padding: 40px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(255,68,68,0.04); }
+  .upload-zone.has-file { border-color: var(--safe); background: rgba(0,200,150,0.04); }
+  .upload-icon {
+    width: 52px; height: 52px; border-radius: 14px;
+    background: rgba(255,68,68,0.1);
+    border: 1px solid rgba(255,68,68,0.2);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 16px; font-size: 22px;
+  }
+  .upload-zone.has-file .upload-icon { background: rgba(0,200,150,0.1); border-color: rgba(0,200,150,0.2); }
+  .upload-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .upload-sub { font-size: 12px; color: var(--muted); }
+
+  /* ── Btn ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 20px; border-radius: 8px; border: none;
+    font-family: var(--sans); font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 0 20px rgba(255,68,68,0.25);
+  }
+  .btn-primary:hover { background: #ff2222; box-shadow: 0 0 28px rgba(255,68,68,0.4); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+  .btn-ghost {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--border2);
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+
+  /* ── Progress ── */
+  .progress-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .progress-label { font-size: 13px; font-weight: 600; }
+  .progress-pct { font-family: var(--mono); font-size: 13px; color: var(--accent); }
+  .progress-bar-bg { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-bar-fill {
+    height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px; transition: width 0.3s ease;
+    box-shadow: 0 0 8px rgba(255,68,68,0.5);
+  }
+  .progress-stats { display: flex; gap: 20px; margin-top: 12px; }
+  .progress-stat { font-size: 12px; color: var(--muted); }
+  .progress-stat span { color: var(--text); font-weight: 600; }
+
+  /* ── Stats grid ── */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+    position: relative; overflow: hidden;
+  }
+  .stat-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  }
+  .stat-card.danger::before { background: linear-gradient(90deg, var(--accent), transparent); }
+  .stat-card.warning::before { background: linear-gradient(90deg, var(--accent2), transparent); }
+  .stat-card.safe::before { background: linear-gradient(90deg, var(--safe), transparent); }
+  .stat-card.info::before { background: linear-gradient(90deg, #4f8fff, transparent); }
+  .stat-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px; }
+  .stat-value { font-size: 28px; font-weight: 700; letter-spacing: -1px; font-family: var(--mono); }
+  .stat-card.danger .stat-value { color: var(--accent); }
+  .stat-card.warning .stat-value { color: var(--accent2); }
+  .stat-card.safe .stat-value { color: var(--safe); }
+  .stat-card.info .stat-value { color: #4f8fff; }
+  .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Two-col layout ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* ── Frame preview ── */
+  .frame-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .frame-header {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+  }
+  .live-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1s ease-in-out infinite;
+  }
+  .frame-img {
+    width: 100%; aspect-ratio: 16/9; object-fit: cover;
+    display: block; background: #000;
+  }
+  .frame-placeholder {
+    aspect-ratio: 16/9; background: #000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; color: var(--muted); font-size: 12px;
+  }
+  .frame-placeholder-icon { font-size: 32px; opacity: 0.3; }
+  .frame-footer {
+    padding: 10px 16px;
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+
+  /* ── Violation table ── */
+  .table-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .table-header {
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .table-title { font-size: 13px; font-weight: 600; }
+  .table-count {
+    font-family: var(--mono); font-size: 11px;
+    background: rgba(255,68,68,0.1); color: var(--accent);
+    padding: 2px 8px; border-radius: 20px;
+  }
+  .table-scroll { max-height: 320px; overflow-y: auto; }
+  .table-cols {
+    display: grid;
+    grid-template-columns: 44px 80px 1fr 1fr 80px 80px;
+    gap: 8px; padding: 8px 18px;
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--surface);
+  }
+  .table-row {
+    display: grid;
+    grid-template-columns: 44px 80px 1fr 1fr 80px 80px;
+    gap: 8px; padding: 10px 18px;
+    border-bottom: 1px solid var(--border);
+    align-items: center; font-size: 12px;
+    animation: row-in 0.3s ease;
+  }
+  @keyframes row-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .table-row:last-child { border-bottom: none; }
+  .row-idx {
+    width: 26px; height: 26px; border-radius: 6px;
+    background: rgba(255,68,68,0.1); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; font-family: var(--mono);
+  }
+  .row-time { font-family: var(--mono); color: var(--dimmed); }
+  .row-class { font-weight: 500; color: var(--text); }
+  .row-plate {
+    font-family: var(--mono); font-size: 11px;
+    background: rgba(255,255,255,0.05); padding: 2px 6px;
+    border-radius: 4px; color: var(--dimmed);
+  }
+  .row-plate.detected { color: var(--safe); background: rgba(0,200,150,0.1); }
+  .conf-bar-wrap { display: flex; align-items: center; gap: 6px; }
+  .conf-bar-bg { flex: 1; height: 3px; background: var(--border); border-radius: 2px; }
+  .conf-bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+  .conf-label { font-family: var(--mono); font-size: 10px; color: var(--muted); width: 32px; text-align: right; }
+
+  /* ── Summary banner ── */
+  .summary-banner {
+    background: color-mix(in srgb, var(--safe) 8%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--safe) 25%, transparent);
+    border-radius: 12px; padding: 16px 20px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .summary-icon { font-size: 22px; }
+  .summary-text { flex: 1; }
+  .summary-title { font-weight: 600; color: var(--safe); font-size: 14px; }
+  .summary-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Error banner ── */
+  .error-banner {
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    border-radius: 12px; padding: 14px 18px;
+    display: flex; align-items: center; gap: 12px;
+    font-size: 13px; color: var(--accent);
+  }
+
+  /* ── Empty state ── */
+  .empty {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 48px 24px; gap: 12px;
+    color: var(--muted); text-align: center;
+  }
+  .empty-icon { font-size: 36px; opacity: 0.25; }
+  .empty-title { font-weight: 600; font-size: 14px; color: var(--dimmed); }
+  .empty-sub { font-size: 12px; max-width: 260px; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .stats-grid { grid-template-columns: repeat(2,1fr); }
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      ParkWatch
+    </div>
+    <span class="topbar-status" id="status-text">Ready</span>
+    <span class="topbar-badge" id="session-badge">NO SESSION</span>
+  </header>
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <span class="nav-label">Detection</span>
+    <div class="nav-item active" onclick="showPage('detect')">
+      <span class="nav-icon">🎯</span> Analyze Video
+    </div>
+    <div class="nav-item" onclick="showPage('log')">
+      <span class="nav-icon">📋</span> Violation Log
+    </div>
+    <span class="nav-label">System</span>
+    <div class="nav-item" onclick="checkHealth()">
+      <span class="nav-icon">💡</span> API Health
+    </div>
+  </nav>
+
+  <!-- Main -->
+  <main class="main" id="main-content">
+
+    <!-- ── DETECT PAGE ── -->
+    <div id="page-detect">
+
+      <div class="section-head">
+        <div>
+          <div class="section-title">Analyze Traffic Video</div>
+          <div class="section-sub">Upload CCTV footage to detect illegal parking violations frame by frame</div>
+        </div>
+        <button class="btn btn-ghost" onclick="resetAll()" id="reset-btn" style="display:none">↺ New Video</button>
+      </div>
+
+      <!-- Upload -->
+      <div id="upload-zone" class="upload-zone"
+        onclick="document.getElementById('file-input').click()"
+        ondragover="event.preventDefault(); this.classList.add('drag')"
+        ondragleave="this.classList.remove('drag')"
+        ondrop="handleDrop(event)">
+        <div class="upload-icon" id="upload-icon">📹</div>
+        <div class="upload-title" id="upload-title">Drop traffic video here or click to browse</div>
+        <div class="upload-sub" id="upload-sub">MP4, AVI, MOV · max 500 MB</div>
+        <input type="file" id="file-input" accept="video/*" style="display:none" onchange="handleFile(this.files[0])">
+      </div>
+
+      <!-- Analyze button -->
+      <div id="analyze-row" style="display:none">
+        <button class="btn btn-primary" onclick="analyze()" id="analyze-btn">
+          🔍 Detect Violations
+        </button>
+      </div>
+
+      <!-- Progress -->
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <div class="progress-header">
+          <span class="progress-label" id="progress-label">Processing frames…</span>
+          <span class="progress-pct" id="progress-pct">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <div class="progress-stats">
+          <div class="progress-stat">Frame <span id="p-frame">—</span></div>
+          <div class="progress-stat">Violations <span id="p-vcount">0</span></div>
+          <div class="progress-stat">Plates found <span id="p-plates">0</span></div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-grid" id="stats-grid" style="display:none">
+        <div class="stat-card danger">
+          <div class="stat-label">Violations</div>
+          <div class="stat-value" id="s-violations">0</div>
+          <div class="stat-sub">total detected</div>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-label">Unique Plates</div>
+          <div class="stat-value" id="s-plates">0</div>
+          <div class="stat-sub">identified via OCR</div>
+        </div>
+        <div class="stat-card safe">
+          <div class="stat-label">Avg Confidence</div>
+          <div class="stat-value" id="s-conf">—</div>
+          <div class="stat-sub">model certainty</div>
+        </div>
+        <div class="stat-card info">
+          <div class="stat-label">Frames Scanned</div>
+          <div class="stat-value" id="s-frames">0</div>
+          <div class="stat-sub">processed</div>
+        </div>
+      </div>
+
+      <!-- Two col: frame + table -->
+      <div class="two-col" id="results-grid" style="display:none">
+
+        <!-- Live frame -->
+        <div class="frame-card">
+          <div class="frame-header">
+            <div class="live-dot" id="live-dot"></div>
+            Live Detection Feed
+          </div>
+          <div id="frame-container">
+            <div class="frame-placeholder">
+              <div class="frame-placeholder-icon">📷</div>
+              Waiting for frames…
+            </div>
+          </div>
+          <div class="frame-footer">
+            <span id="frame-ts">—</span>
+            <span id="frame-dets">0 detections</span>
+          </div>
+        </div>
+
+        <!-- Violation log (mini) -->
+        <div class="table-card">
+          <div class="table-header">
+            <span class="table-title">Violation Log</span>
+            <span class="table-count" id="mini-count">0 records</span>
+          </div>
+          <div class="table-cols">
+            <span>#</span><span>Time</span><span>Class</span><span>Plate</span><span>Conf</span><span></span>
+          </div>
+          <div class="table-scroll" id="mini-table">
+            <div class="empty">
+              <div class="empty-icon">📋</div>
+              <div class="empty-title">No violations yet</div>
+              <div class="empty-sub">Detections will appear here as the video is processed</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Summary -->
+      <div class="summary-banner" id="summary-banner" style="display:none">
+        <span class="summary-icon">✅</span>
+        <div class="summary-text">
+          <div class="summary-title" id="summary-title">Analysis complete</div>
+          <div class="summary-sub" id="summary-sub"></div>
+        </div>
+        <button class="btn btn-ghost" onclick="downloadCSV()">⬇ Export CSV</button>
+      </div>
+
+      <!-- Error -->
+      <div class="error-banner" id="error-banner" style="display:none">
+        ⚠️ <span id="error-msg"></span>
+        <button class="btn btn-ghost" style="margin-left:auto;font-size:12px" onclick="resetAll()">Retry</button>
+      </div>
+
+    </div><!-- /page-detect -->
+
+    <!-- ── LOG PAGE ── -->
+    <div id="page-log" style="display:none">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Full Violation Log</div>
+          <div class="section-sub">All violations detected in current session</div>
+        </div>
+        <button class="btn btn-ghost" onclick="downloadCSV()">⬇ Export CSV</button>
+      </div>
+      <div class="table-card">
+        <div class="table-header">
+          <span class="table-title">Records</span>
+          <span class="table-count" id="log-count">0 records</span>
+        </div>
+        <div class="table-cols">
+          <span>#</span><span>Time</span><span>Class</span><span>Plate</span><span colspan="2">Confidence</span>
+        </div>
+        <div class="table-scroll" id="full-table" style="max-height:600px">
+          <div class="empty">
+            <div class="empty-icon">🔍</div>
+            <div class="empty-title">No violations logged</div>
+            <div class="empty-sub">Analyze a video first to populate this log</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ── Config ───────────────────────────────────────────────────────────────────
+const API = (window.API_BASE || 'http://localhost:8000');
+
+// ── State ────────────────────────────────────────────────────────────────────
+let selectedFile = null;
+let violations   = [];
+let framesScanned = 0;
+let abortCtrl    = null;
+let sessionId    = null;
+
+// ── Pages ────────────────────────────────────────────────────────────────────
+function showPage(name) {
+  document.getElementById('page-detect').style.display = name === 'detect' ? '' : 'none';
+  document.getElementById('page-log').style.display    = name === 'log'    ? '' : 'none';
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => {
+    if (el.getAttribute('onclick')?.includes(name)) el.classList.add('active');
+  });
+  if (name === 'log') renderFullTable();
+}
+
+// ── File handling ─────────────────────────────────────────────────────────────
+function handleFile(file) {
+  if (!file || !file.type.startsWith('video/')) return;
+  selectedFile = file;
+  const zone = document.getElementById('upload-zone');
+  zone.classList.add('has-file');
+  document.getElementById('upload-icon').textContent = '✅';
+  document.getElementById('upload-title').textContent = file.name;
+  document.getElementById('upload-sub').textContent =
+    `${(file.size / 1024 / 1024).toFixed(1)} MB · ready to analyze`;
+  document.getElementById('analyze-row').style.display = '';
+  document.getElementById('reset-btn').style.display = '';
+}
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('drag');
+  handleFile(e.dataTransfer.files[0]);
+}
+
+// ── Analyze ───────────────────────────────────────────────────────────────────
+async function analyze() {
+  if (!selectedFile) return;
+
+  violations = []; framesScanned = 0;
+  setStatus('Uploading…');
+
+  // Show UI sections
+  document.getElementById('progress-wrap').style.display = '';
+  document.getElementById('stats-grid').style.display    = '';
+  document.getElementById('results-grid').style.display  = '';
+  document.getElementById('summary-banner').style.display = 'none';
+  document.getElementById('error-banner').style.display   = 'none';
+  document.getElementById('upload-zone').style.display    = 'none';
+  document.getElementById('analyze-row').style.display    = 'none';
+  document.getElementById('mini-table').innerHTML = '';
+
+  const form = new FormData();
+  form.append('file', selectedFile);
+
+  abortCtrl = new AbortController();
+  try {
+    const res = await fetch(`${API}/detect/video`, {
+      method: 'POST', body: form, signal: abortCtrl.signal
+    });
+    if (!res.ok) throw new Error(`Server returned ${res.status}`);
+
+    sessionId = res.headers.get('X-Session-Id') || 'local';
+    document.getElementById('session-badge').textContent = sessionId.slice(0,8).toUpperCase();
+    setStatus('Processing…');
+
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try { handleEvent(JSON.parse(line)); } catch(_) {}
+      }
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') showError(err.message || 'Connection failed. Is the backend running?');
+  }
+}
+
+function handleEvent(ev) {
+  if (ev.type === 'frame') {
+    framesScanned++;
+    // Progress
+    setProgress(ev.progress, ev.frame_idx);
+    // Frame image
+    if (ev.annotated_frame) updateFrame(ev.annotated_frame, ev.frame_idx, ev.violations?.[0]?.timestamp_sec ?? "—", ev.violation_count);
+    // Violations
+    if (ev.violations?.length) {
+      violations.push(...ev.violations);
+      updateStats();
+      ev.violations.forEach(v => appendMiniRow(v));
+    }
+  } else if (ev.type === 'summary') {
+    setStatus('Done');
+    document.getElementById('progress-label').textContent = 'Analysis complete';
+    document.getElementById('progress-fill').style.width  = '100%';
+    document.getElementById('progress-pct').textContent   = '100%';
+    document.getElementById('live-dot').style.animationPlayState = 'paused';
+    showSummary(ev);
+  }
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function setStatus(s) {
+  document.getElementById('status-text').textContent = s;
+}
+function setProgress(pct, frame) {
+  document.getElementById('progress-fill').style.width = `${pct}%`;
+  document.getElementById('progress-pct').textContent  = `${Math.round(pct)}%`;
+  document.getElementById('p-frame').textContent = frame;
+  document.getElementById('p-vcount').textContent = violations.length;
+  const plates = new Set(violations.map(v=>v.plate).filter(p=>p!=='UNKNOWN'));
+  document.getElementById('p-plates').textContent = plates.size;
+}
+function updateFrame(b64, frame, ts, dets) {
+  document.getElementById('frame-container').innerHTML =
+    `<img class="frame-img" src="data:image/jpeg;base64,${b64}" alt="Frame ${frame}">`;
+  document.getElementById('frame-ts').textContent   = `${ts}s`;
+  document.getElementById('frame-dets').textContent = `${dets} detection${dets!==1?'s':''}`;
+}
+function updateStats() {
+  const plates = new Set(violations.map(v=>v.plate).filter(p=>p!=='UNKNOWN'));
+  const avgConf = violations.reduce((s,v)=>s+v.confidence,0)/violations.length;
+  document.getElementById('s-violations').textContent = violations.length;
+  document.getElementById('s-plates').textContent     = plates.size;
+  document.getElementById('s-conf').textContent       = `${Math.round(avgConf*100)}%`;
+  document.getElementById('s-frames').textContent     = framesScanned;
+  document.getElementById('mini-count').textContent   = `${violations.length} records`;
+}
+function appendMiniRow(v) {
+  const table = document.getElementById('mini-table');
+  const idx   = violations.length;
+  const plate = v.plate !== 'UNKNOWN';
+  const row   = document.createElement('div');
+  row.className = 'table-row';
+  row.innerHTML = `
+    <div class="row-idx">${idx}</div>
+    <div class="row-time">${v.timestamp_sec}s</div>
+    <div class="row-class">${v.class}</div>
+    <div class="row-plate ${plate?'detected':''}">${plate ? v.plate : '—'}</div>
+    <div class="conf-bar-wrap">
+      <div class="conf-bar-bg"><div class="conf-bar-fill" style="width:${v.confidence*100}%"></div></div>
+      <div class="conf-label">${Math.round(v.confidence*100)}%</div>
+    </div>
+    <div></div>
+  `;
+  table.appendChild(row);
+  table.scrollTop = table.scrollHeight;
+}
+function showSummary(ev) {
+  document.getElementById('summary-banner').style.display = '';
+  document.getElementById('summary-title').textContent =
+    `${ev.total_violations} violations logged across ${ev.frames_processed} frames`;
+  document.getElementById('summary-sub').textContent =
+    `Unique plates: ${ev.unique_plates?.length || 0}  ·  Classes: ${ev.violation_classes?.join(', ') || 'illegal-parking'}`;
+}
+function showError(msg) {
+  document.getElementById('error-banner').style.display = '';
+  document.getElementById('error-msg').textContent = msg;
+  setStatus('Error');
+}
+
+// ── Full table ────────────────────────────────────────────────────────────────
+function renderFullTable() {
+  const el = document.getElementById('full-table');
+  document.getElementById('log-count').textContent = `${violations.length} records`;
+  if (!violations.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">🔍</div><div class="empty-title">No violations logged</div><div class="empty-sub">Analyze a video first</div></div>`;
+    return;
+  }
+  el.innerHTML = violations.map((v,i) => {
+    const plate = v.plate !== 'UNKNOWN';
+    return `<div class="table-row">
+      <div class="row-idx">${i+1}</div>
+      <div class="row-time">${v.timestamp_sec}s</div>
+      <div class="row-class">${v.class}</div>
+      <div class="row-plate ${plate?'detected':''}">${plate?v.plate:'—'}</div>
+      <div class="conf-bar-wrap">
+        <div class="conf-bar-bg"><div class="conf-bar-fill" style="width:${v.confidence*100}%"></div></div>
+        <div class="conf-label">${Math.round(v.confidence*100)}%</div>
+      </div>
+      <div></div>
+    </div>`;
+  }).join('');
+}
+
+// ── Export CSV ────────────────────────────────────────────────────────────────
+function downloadCSV() {
+  const rows = [['#','Frame','Time(s)','Class','Confidence','Plate','Detected At']];
+  violations.forEach((v,i) => rows.push([i+1,v.frame,v.timestamp_sec,v.class,
+    Math.round(v.confidence*100)+'%', v.plate, v.detected_at]));
+  const csv  = rows.map(r=>r.join(',')).join('\n');
+  const blob = new Blob([csv], { type:'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), { href:url, download:'violations.csv' });
+  a.click(); URL.revokeObjectURL(url);
+}
+
+// ── Reset ─────────────────────────────────────────────────────────────────────
+function resetAll() {
+  abortCtrl?.abort();
+  violations = []; framesScanned = 0; selectedFile = null; sessionId = null;
+  document.getElementById('upload-zone').style.display  = '';
+  document.getElementById('upload-zone').classList.remove('has-file');
+  document.getElementById('upload-icon').textContent    = '📹';
+  document.getElementById('upload-title').textContent   = 'Drop traffic video here or click to browse';
+  document.getElementById('upload-sub').textContent     = 'MP4, AVI, MOV · max 500 MB';
+  document.getElementById('analyze-row').style.display  = 'none';
+  document.getElementById('progress-wrap').style.display = 'none';
+  document.getElementById('stats-grid').style.display   = 'none';
+  document.getElementById('results-grid').style.display = 'none';
+  document.getElementById('summary-banner').style.display = 'none';
+  document.getElementById('error-banner').style.display  = 'none';
+  document.getElementById('reset-btn').style.display    = 'none';
+  document.getElementById('session-badge').textContent  = 'NO SESSION';
+  document.getElementById('mini-table').innerHTML       = '';
+  document.getElementById('file-input').value           = '';
+  setStatus('Ready');
+}
+
+// ── Health check ──────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${API}/health`);
+    const d = await r.json();
+    alert(`API Status: ${d.status}\nWeights loaded: ${d.weights_loaded}`);
+  } catch(e) {
+    alert(`Cannot reach backend at ${API}\nMake sure FastAPI is running.`);
+  }
+}
+</script>
+</body>
+</html>
